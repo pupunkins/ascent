@@ -338,6 +338,29 @@ table.mtx thead th button{font-size:12px;color:var(--ink);padding:5px 0}
 .mot-out .eyebrow{color:var(--accent)}
 .mot-out p{font-size:15px;line-height:1.5;white-space:pre-wrap}
 #motBox{display:flex;flex-direction:column;gap:10px}
+#remBar{display:flex;flex-direction:column;gap:8px}
+#remBar:empty{display:none}
+.rem{display:flex;align-items:center;gap:12px;padding:10px 10px 10px 14px;border-radius:var(--r-md);background:var(--card-solid);border:1px solid var(--line)}
+.rem.due{background:color-mix(in srgb,var(--accent) 10%,var(--card-solid));border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+.rem-ic{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.rem-ic svg{width:18px;height:18px}
+.rem.due .rem-ic{animation:ring 1.6s ease-in-out infinite}
+@keyframes ring{0%,70%,100%{transform:rotate(0)}10%,30%,50%{transform:rotate(-12deg)}20%,40%,60%{transform:rotate(12deg)}}
+@media (prefers-reduced-motion:reduce){.rem.due .rem-ic{animation:none}}
+.rem-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.rem-tx b{font-size:15px}
+.rem-tx small{font-size:12.5px;color:var(--muted)}
+.rem.due .rem-tx small{color:var(--accent);font-weight:600}
+.rem .btn{min-height:38px;padding:0 14px;font-size:13.5px}
+.rem-li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.rem-li span{font-variant-numeric:tabular-nums;color:var(--muted);font-size:14px}
+.rem-li b{flex:1;font-size:14.5px;font-weight:600}
+.icon-x{width:32px;height:32px;border-radius:50%;font-size:20px;color:var(--muted)}
+.rem-add{display:flex;gap:8px;margin-top:8px}
+.rem-add input{min-width:0}
+.rem-add #rem-t{flex:1}
+.rem-add #rem-at{flex:none;width:96px}
+.rem-add .btn{flex:none;width:46px;padding:0;font-size:20px}
 .ask{display:flex;flex-direction:column;gap:12px}
 .ask textarea{width:100%;min-height:64px;padding:12px 14px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--card-solid);color:var(--ink);font:inherit;font-size:15px;resize:none}
 .ask textarea:focus{outline:none;border-color:var(--accent)}
@@ -464,6 +487,7 @@ const I = {
   x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   repeat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h12M13 7l5 5-5 5"/></svg>',
   back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>',
   spark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>'
 };
 
@@ -549,6 +573,8 @@ function migrate(s){
   if (s.v < 4) { applyPlan(s, 'uni'); s.v = 4; }
   if (s.v < 5) { s.start = '2026-11-23'; s.v = 5; }
   if (s.v < 6) s.v = 6;
+  if (s.v < 7) { s.reminders = s.reminders || []; if (!STANDALONE && !s.reminders.length) s.reminders.push({ id: uid(), t: 'Пост в Telegram-канал', at: '13:00' }); s.v = 7; }
+  s.reminders = s.reminders || []; s.remDone = s.remDone || {};
   s.goals.forEach(g => { g.habits = g.habits || []; });
   s.log = s.log || {}; s.workdays = s.workdays || 6; s.diary = s.diary || {}; s.plans = s.plans || {};
   return s;
@@ -842,6 +868,7 @@ function viewPath(){
   const wk = Math.max(1, Math.min(12, w));
   const sub = w === 0 ? 'Челлендж 12 недель · скоро старт' : w === 13 ? 'Челлендж 12 недель · итоги' : 'Неделя ' + w + ' из 12 · ' + weekRange(w);
   return topBar(sub) +
+  '<div id="remBar">' + remBar() + '</div>' +
   '<h1 class="title">' + greeting() + '.<br><em>Твоё восхождение</em></h1>' +
   carouselHTML() +
   mainCard() +
@@ -1331,11 +1358,30 @@ function mainSheet(){
     '<div class="actions"><button class="btn soft" data-act="closesheet">Отмена</button><button class="btn" data-act="savemain">Сохранить</button></div>');
 }
 let resetArmed = false;
+/* ---------- daily reminders ---------- */
+const nowHM = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+function remBar(){
+  const k = iso(today()), done = S.remDone[k] || {}, hm = nowHM();
+  return S.reminders.filter(r => !done[r.id]).sort((a, b) => a.at.localeCompare(b.at)).map(r => {
+    const due = hm >= r.at;
+    return '<div class="rem' + (due ? ' due' : '') + '"><span class="rem-ic">' + I.bell + '</span>' +
+      '<div class="rem-tx"><b>' + esc(r.t) + '</b><small>' + (due ? 'Пора · ' + esc(r.at) : 'Сегодня в ' + esc(r.at)) + '</small></div>' +
+      '<button class="btn' + (due ? ' accent' : ' soft') + '" data-act="remdone" data-id="' + r.id + '">Сделала</button></div>';
+  }).join('');
+}
+function refreshRem(){ const b = document.getElementById('remBar'); if (b) b.innerHTML = remBar(); }
+function remList(){
+  return S.reminders.length ? S.reminders.map(r => '<div class="rem-li"><span>' + esc(r.at) + '</span><b>' + esc(r.t) + '</b><button class="icon-x" data-act="remdel" data-id="' + r.id + '" aria-label="Удалить">×</button></div>').join('') : '<p class="note">Пока нет напоминаний.</p>';
+}
+setInterval(refreshRem, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshRem(); });
 function settingsSheet(){
   resetArmed = false;
   openSheet('<h2>Настройки</h2>' +
     '<div class="field"><label for="st-start">Первый день челленджа</label><input type="date" id="st-start" value="' + S.start + '"><p class="note">Лучше понедельник. Недели считаются от этой даты.</p></div>' +
     '<div class="field"><label>Рабочих дней в неделю = 100%</label><div class="chips">' + [5,6,7].map(n => '<button class="chip num" data-act="workdays" data-n="' + n + '" aria-pressed="' + (S.workdays === n) + '">' + n + '</button>').join('') + '</div></div>' +
+    '<div class="field"><label>Ежедневные напоминания</label><p class="note">Появляются вверху экрана «Путь», пока не отметишь «Сделала».</p><div id="remList">' + remList() + '</div>' +
+      '<form class="rem-add" data-form="rem"><input id="rem-t" placeholder="Что сделать" autocomplete="off"><input id="rem-at" type="time" value="13:00"><button class="btn soft" type="submit" aria-label="Добавить">+</button></form></div>' +
     syncHTML() +
     '<div class="field"><label>Как поставить на телефон</label><ol class="steps">' + (STANDALONE
       ? '<li>Открой этот сайт на телефоне в Safari (iPhone) или Chrome (Android).</li><li>iPhone: «Поделиться» → «На экран „Домой“». Android: меню ⋮ → «Установить приложение».</li><li>Данные хранятся на этом устройстве. Время от времени сохраняй копию ниже.</li>'
@@ -1443,6 +1489,8 @@ document.addEventListener('click', e => {
     case 'pday': ui.pday = +el.dataset.d; render(); break;
     case 'qweek': ui.qweek = +el.dataset.w; render(); break;
     case 'mot': runMot(); break;
+    case 'remdone': { const k = iso(today()); (S.remDone[k] = S.remDone[k] || {})[el.dataset.id] = true; save(); refreshRem(); toast('Отмечено. Так держать'); break; }
+    case 'remdel': S.reminders = S.reminders.filter(r => r.id !== el.dataset.id); save(); document.getElementById('remList').innerHTML = remList(); refreshRem(); break;
     case 'askhint': if (!(ui.ask && ui.ask.busy)) runAsk(el.textContent); break;
     case 'ask': { const q = (document.getElementById('ask-q') || {}).value; if (q && q.trim()) runAsk(q.trim()); else { const b = document.getElementById('ask-q'); if (b) b.focus(); } break; }
     case 'askclear': ui.ask = null; refreshAsk(); break;
@@ -1550,6 +1598,12 @@ document.addEventListener('submit', e => {
     const p = planOf(ui.week); (p.days[ui.pday] = p.days[ui.pday] || []).push({ id: uid(), t: txt, done: false }); save(); render();
     const again = document.getElementById('pt-new'); if (again) again.focus({ preventScroll: true });
     return;
+  }
+  if (f.dataset.form === 'rem') {
+    e.preventDefault();
+    const t = f.querySelector('#rem-t').value.trim(), at = f.querySelector('#rem-at').value || '13:00'; if (!t) return;
+    S.reminders.push({ id: uid(), t, at }); save(); f.querySelector('#rem-t').value = '';
+    document.getElementById('remList').innerHTML = remList(); refreshRem(); return;
   }
   if (f.dataset.form === 'habit') {
     e.preventDefault();
