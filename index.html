@@ -357,6 +357,15 @@ table.mtx thead th button{font-size:12px;color:var(--ink);padding:5px 0}
 .rem-li b{flex:1;font-size:14.5px;font-weight:600}
 .icon-x{width:32px;height:32px;border-radius:50%;font-size:20px;color:var(--muted)}
 .rem-add{display:flex;gap:8px;margin-top:8px}
+.inc-add{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.inc-add input{width:100%;min-height:46px;padding:0 14px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--card-solid);color:var(--ink);font:inherit;font-size:15px}
+.inc-add input:focus{outline:none;border-color:var(--accent)}
+.inc-add #inc-sum{font-weight:600;font-variant-numeric:tabular-nums}
+.inc-log{display:flex;flex-direction:column}
+.inc-li{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.inc-li .num{color:var(--good);font-weight:700}
+.inc-li b{flex:1;min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inc-li small{color:var(--muted)}
 .rem-add input{min-width:0}
 .rem-add #rem-t{flex:1}
 .rem-add #rem-at{flex:none;width:96px}
@@ -830,7 +839,7 @@ function drawCarousel(){
   let t; car.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(markSlide, 60); }, { passive: true });
 }
 function mainCard(){
-  const m = S.main, it = num(m.incomeTarget), i = num(m.income), mt = num(m.monthTarget), mi = num(m.month), at = num(m.audTarget), a = num(m.aud);
+  const m = S.main, it = num(m.incomeTarget), i = num(m.income), mt = num(m.monthTarget), mi = m.monthKey && m.monthKey !== monthKey() ? 0 : num(m.month), at = num(m.audTarget), a = num(m.aud);
   const row = (label, cur, tgt, unit) => {
     if (!tgt) return '';
     const f = Math.max(0, Math.min(1, (cur || 0) / tgt));
@@ -842,9 +851,22 @@ function mainCard(){
     '<span class="eyebrow">Главная цель · 12 недель</span>' +
     '<h2 class="serif">' + esc(m.goal) + '</h2>' +
     rows +
+    (it || mt ? incomeAdd() : '') +
     '<button class="btn soft" data-act="mainedit">' + (rows ? 'Обновить цифры' : 'Задать цифры') + '</button></section>';
 }
 
+/* ---------- income: add what was earned to the totals ---------- */
+const monthKey = () => iso(today()).slice(0, 7);
+function incomeAdd(){
+  const log = (S.incomeLog || []).slice(-3).reverse();
+  return '<form class="inc-add" data-form="income">' +
+      '<input id="inc-sum" inputmode="numeric" placeholder="Сколько ещё заработала, ₽" autocomplete="off">' +
+      '<input id="inc-note" placeholder="За что (необязательно)" autocomplete="off">' +
+      '<button class="btn accent" type="submit">+ Добавить к сумме</button>' +
+    '</form>' +
+    (log.length ? '<div class="inc-log">' + log.map(x => '<div class="inc-li"><span class="num">+' + fmt(x.sum) + ' ₽</span><b>' + esc(x.note || '') + '</b><small>' + esc(x.d.slice(8, 10) + '.' + x.d.slice(5, 7)) + '</small>' +
+      '<button class="icon-x" data-act="incundo" data-id="' + x.id + '" aria-label="Отменить">×</button></div>').join('') + '</div>' : '');
+}
 function ring(f){
   const r = 15, C = 2 * Math.PI * r, v = Math.max(0, Math.min(1, f));
   return '<svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="' + r + '" class="ring-t"/>' +
@@ -1489,6 +1511,12 @@ document.addEventListener('click', e => {
     case 'pday': ui.pday = +el.dataset.d; render(); break;
     case 'qweek': ui.qweek = +el.dataset.w; render(); break;
     case 'mot': runMot(); break;
+    case 'incundo': {
+      const x = (S.incomeLog || []).find(r => r.id === el.dataset.id); if (!x) break;
+      const m = S.main; m.income = String(Math.max(0, num(m.income) - x.sum));
+      if (x.d.slice(0, 7) === m.monthKey) m.month = String(Math.max(0, num(m.month) - x.sum));
+      S.incomeLog = S.incomeLog.filter(r => r !== x); save(); render(); toast('Отменено'); break;
+    }
     case 'remdone': { const k = iso(today()); (S.remDone[k] = S.remDone[k] || {})[el.dataset.id] = true; save(); refreshRem(); toast('Отмечено. Так держать'); break; }
     case 'remdel': S.reminders = S.reminders.filter(r => r.id !== el.dataset.id); save(); document.getElementById('remList').innerHTML = remList(); refreshRem(); break;
     case 'askhint': if (!(ui.ask && ui.ask.busy)) runAsk(el.textContent); break;
@@ -1553,7 +1581,7 @@ document.addEventListener('click', e => {
     case 'mainedit': mainSheet(); break;
     case 'savemain': {
       const v = id => document.getElementById(id).value.trim();
-      Object.assign(S.main, { vision: v('mn-vision') || S.main.vision, goal: v('mn-goal') || S.main.goal, incomeTarget: v('mn-it'), income: v('mn-i'), monthTarget: v('mn-mt'), month: v('mn-m'), audTarget: v('mn-at'), aud: v('mn-a') });
+      Object.assign(S.main, { vision: v('mn-vision') || S.main.vision, goal: v('mn-goal') || S.main.goal, incomeTarget: v('mn-it'), income: v('mn-i'), monthTarget: v('mn-mt'), month: v('mn-m'), monthKey: monthKey(), audTarget: v('mn-at'), aud: v('mn-a') });
       save(); closeSheet(); render(); toast('Главная цель обновлена'); break;
     }
     case 'reset':
@@ -1598,6 +1626,16 @@ document.addEventListener('submit', e => {
     const p = planOf(ui.week); (p.days[ui.pday] = p.days[ui.pday] || []).push({ id: uid(), t: txt, done: false }); save(); render();
     const again = document.getElementById('pt-new'); if (again) again.focus({ preventScroll: true });
     return;
+  }
+  if (f.dataset.form === 'income') {
+    e.preventDefault();
+    const sum = Math.round(+(f.querySelector('#inc-sum').value || '').replace(/[^\d.,]/g, '').replace(',', '.'));
+    if (!sum || sum <= 0) { toast('Впиши сумму цифрами'); return; }
+    const m = S.main, mk = monthKey();
+    if (m.monthKey !== mk) { m.month = '0'; m.monthKey = mk; }
+    m.income = String(num(m.income) + sum); m.month = String(num(m.month) + sum);
+    (S.incomeLog = S.incomeLog || []).push({ id: uid(), d: iso(today()), sum, note: f.querySelector('#inc-note').value.trim() });
+    save(); render(); toast('+' + fmt(sum) + ' ₽. Ты растёшь'); return;
   }
   if (f.dataset.form === 'rem') {
     e.preventDefault();
