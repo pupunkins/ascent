@@ -385,6 +385,12 @@ table.mtx thead th button{font-size:12px;color:var(--ink);padding:5px 0}
 /* weekly planner */
 .planner{padding:18px;display:flex;flex-direction:column;gap:16px;--c:var(--accent)}
 .planner .card-h{font-size:18px}
+.wnav-h{display:flex;align-items:center;gap:6px;min-width:0}
+.wnav{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--card-solid);border:1px solid var(--line);color:var(--ink)}
+.wnav svg{width:16px;height:16px}
+.wnav.next svg{transform:scaleX(-1)}
+.wnav[disabled]{opacity:.3;cursor:default}
+.wnav:not([disabled]):active{transform:scale(.92)}
 .pl-sub{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;font-weight:600;color:var(--muted);padding:0 2px 8px}
 .pl-sub b{font-size:12.5px;color:var(--ink)}
 .pl-top{display:flex;flex-direction:column}
@@ -987,7 +993,7 @@ function viewWeek(){
   return topBar('') +
   '<h1 class="title title-center">12 недель</h1>' + weekChips(sel) +
   '<section class="glass week-card" style="--v:' + v.c + '">' +
-    '<div class="section-h" style="padding:0"><h2 class="card-h">Неделя ' + sel + '</h2><span class="verdict-chip">' + pct(sel > cw ? null : s) + ' · ' + v.t + '</span></div>' +
+    '<div class="section-h" style="padding:0"><div class="wnav-h">' + weekNav(sel, -1) + '<h2 class="card-h">Неделя ' + sel + '</h2>' + weekNav(sel, 1) + '</div><span class="verdict-chip">' + pct(sel > cw ? null : s) + ' · ' + v.t + '</span></div>' +
     weekTable(sel) +
     '<div class="week-line" role="progressbar" aria-label="Прогресс недели" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round((sel > cw ? 0 : (s || 0)) * 100) + '"><i style="width:' + Math.max(0, Math.min(100, (sel > cw ? 0 : (s || 0)) * 100)) + '%"></i></div>' +
   '</section>' +
@@ -1155,13 +1161,17 @@ function planOf(w){
   p.top = p.top || ['', '', '']; p.topDone = p.topDone || [false, false, false]; p.days = p.days || {}; p.thanks = p.thanks || '';
   return p;
 }
+function weekNav(sel, step){
+  const to = sel + step, ok = to >= 1 && to <= 12;
+  return '<button class="wnav' + (step > 0 ? ' next' : '') + '" data-act="weekstep" data-step="' + step + '"' + (ok ? '' : ' disabled') + ' aria-label="' + (step > 0 ? 'Следующая неделя' : 'Прошлая неделя') + '">' + I.back + '</button>';
+}
 function weekPlanner(sel){
   const p = planOf(sel), cw = curWeek(), td = sel === cw ? dayInWeek() : -1;
   if (ui.pdayWeek !== sel) { ui.pdayWeek = sel; ui.pday = td >= 0 ? td : 0; }
   const d = ui.pday, list = p.days[d] || [], dt = dayDate(sel, d);
   const nTop = p.top.filter((t, i) => t.trim() && p.topDone[i]).length, nSet = p.top.filter(t => t.trim()).length;
   return '<section class="glass planner">' +
-    '<div class="section-h" style="padding:0"><h2 class="card-h">План недели</h2><span class="eyebrow">' + esc(weekRange(sel)) + '</span></div>' +
+    '<div class="section-h" style="padding:0"><h2 class="card-h">План недели</h2><div class="wnav-h">' + weekNav(sel, -1) + '<span class="eyebrow">' + esc(weekRange(sel)) + '</span>' + weekNav(sel, 1) + '</div></div>' +
     '<div class="pl-top">' +
       '<div class="pl-sub"><span>Три главные задачи</span>' + (nSet ? '<b class="num">' + nTop + '/' + nSet + '</b>' : '') + '</div>' +
       p.top.map((t, i) => '<div class="prio' + (p.topDone[i] ? ' done' : '') + '">' +
@@ -1506,6 +1516,7 @@ document.addEventListener('click', e => {
     case 'dsave': { const t = document.getElementById('diary-text'); if (t) { S.diary[t.dataset.diary] = t.value; save(); } const st = document.getElementById('diarySaved'); if (st) st.textContent = 'Сохранено'; toast('Запись сохранена'); break; }
     case 'openweek': ui.week = +el.dataset.w; go('week'); break;
     case 'slide': scrollToSlide(el.dataset.id, true); break;
+    case 'weekstep': { const to = ui.week + (+el.dataset.step); if (to >= 1 && to <= 12) { ui.week = to; render(); } break; }
     case 'pickweek': ui.week = +el.dataset.w; render(); break;
     case 'pickday': ui.day = +el.dataset.d; render(); break;
     case 'pday': ui.pday = +el.dataset.d; render(); break;
