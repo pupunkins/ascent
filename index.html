@@ -393,6 +393,9 @@ table.mtx thead th button{font-size:12px;color:var(--ink);padding:5px 0}
 .wnav:not([disabled]):active{transform:scale(.92)}
 .pl-sub{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;font-weight:600;color:var(--muted);padding:0 2px 8px}
 .pl-sub b{font-size:12.5px;color:var(--ink)}
+.ptask .mini.mv svg{transform:scaleX(-1)}
+.pl-move{display:flex;gap:8px;margin-top:10px}
+.pl-move .btn{flex:1;min-height:38px;padding:0 10px;font-size:13px}
 .pl-top{display:flex;flex-direction:column}
 .prio{display:flex;align-items:center;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
 .prio:first-of-type{border-top:0}
@@ -1156,6 +1159,19 @@ async function runMot(){
 /* ---------- weekly planner: 3 priorities + mini calendar ---------- */
 const DOW_LONG = ['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
 const PRIO_PH = ['Самое важное на этой неделе', 'Вторая главная задача', 'Третья главная задача'];
+/* move planner tasks forward, across week boundaries */
+function shiftDay(w, d, k){ const n = (w - 1) * 7 + d + k; return { w: Math.floor(n / 7) + 1, d: n % 7 }; }
+function moveTasks(ids, spread){
+  const p = planOf(ui.week), src = p.days[ui.pday] || [], moved = [], dates = new Set();
+  ids.forEach((id, i) => {
+    const t = src.find(x => x.id === id); if (!t) return;
+    const to = shiftDay(ui.week, ui.pday, spread ? 1 + (i % 2) : 1); if (to.w > 12) return;
+    const q = planOf(to.w); (q.days[to.d] = q.days[to.d] || []).push(t); moved.push(id); dates.add(shortDate(dayDate(to.w, to.d)));
+  });
+  if (!moved.length) { toast('Дальше 12-й недели переносить некуда'); return; }
+  p.days[ui.pday] = src.filter(x => !moved.includes(x.id)); save(); render();
+  toast('Перенесено на ' + [...dates].join(' и '));
+}
 function planOf(w){
   const p = S.plans[w] = S.plans[w] || {};
   p.top = p.top || ['', '', '']; p.topDone = p.topDone || [false, false, false]; p.days = p.days || {}; p.thanks = p.thanks || '';
@@ -1190,7 +1206,10 @@ function weekPlanner(sel){
       list.map(t => '<div class="ptask' + (t.done ? ' done' : '') + '">' +
         '<button class="check" data-act="ptask" data-id="' + t.id + '" role="checkbox" aria-checked="' + !!t.done + '" aria-label="' + esc(t.t) + '">' + I.tick + '</button>' +
         '<span class="t">' + esc(t.t) + '</span>' +
+        (t.done ? '' : '<button class="mini mv" data-act="ptmove" data-id="' + t.id + '" aria-label="Перенести на следующий день">' + I.back + '</button>') +
         '<button class="mini" data-act="delptask" data-id="' + t.id + '" aria-label="Удалить дело">' + I.x + '</button></div>').join('') +
+      (list.filter(t => !t.done).length ? '<div class="pl-move"><button class="btn soft" data-act="ptall" data-n="1">Незакрытые на завтра</button>' +
+        (list.filter(t => !t.done).length > 1 ? '<button class="btn soft" data-act="ptall" data-n="2">Раскидать на 2 дня</button>' : '') + '</div>' : '') +
       '<form class="pl-add" data-form="ptask"><input type="text" id="pt-new" placeholder="Добавить дело на ' + DOW_LONG[d].toLowerCase().replace('среда','среду').replace('пятница','пятницу').replace('суббота','субботу') + '" aria-label="Новое дело" autocomplete="off"><button type="submit" aria-label="Добавить">+</button></form>' +
     '</div>' +
     '<div class="field pl-thanks"><label for="pl-thanks">За что я себе благодарна</label><textarea id="pl-thanks" data-thanks="1" rows="2" placeholder="Даже за маленькое: за то, что не сдалась, отдохнула, решилась">' + esc(p.thanks) + '</textarea></div>' +
@@ -1566,6 +1585,8 @@ document.addEventListener('click', e => {
     }
     case 'prio': { const p = planOf(ui.week), i = +el.dataset.i; p.topDone[i] = !p.topDone[i]; save(); render(); if (p.topDone[i] && p.top.every((t, j) => !t.trim() || p.topDone[j]) && p.top.some(t => t.trim())) toast('Все главные задачи недели закрыты'); break; }
     case 'ptask': { const l = planOf(ui.week).days[ui.pday] || [], t = l.find(x => x.id === el.dataset.id); if (t) { t.done = !t.done; save(); render(); } break; }
+    case 'ptmove': moveTasks([el.dataset.id], false); break;
+    case 'ptall': moveTasks((planOf(ui.week).days[ui.pday] || []).filter(t => !t.done).map(t => t.id), el.dataset.n === '2'); break;
     case 'delptask': { const p = planOf(ui.week); p.days[ui.pday] = (p.days[ui.pday] || []).filter(x => x.id !== el.dataset.id); save(); render(); break; }
     case 'cell': {
       const w = ui.week, k = dayKey(w, el.dataset.g, +el.dataset.d), c = S.log[k] || { c: false, n: '' };
